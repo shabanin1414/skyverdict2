@@ -1,0 +1,14 @@
+{
+ "itemGroup.skyverdict": "Небесный приговор",
+ "item.skyverdict.remote": "Пульт приговора",
+ "msg.skyverdict.denied": "Только творческий режим или оператор",
+ "msg.skyverdict.no_target": "Нет цели (до 300 блоков)",
+ "tooltip.skyverdict.remote": "ПКМ - удар, Shift+ПКМ - сменить оружие",
+ "strike.skyverdict.spear": "Копьё света",
+ "strike.skyverdict.meteors": "Метеорный дождь",
+ "strike.skyverdict.black_star": "Чёрная звезда",
+ "strike.skyverdict.comet": "Ледяная комета",
+ "strike.skyverdict.atomic": "Атомная бомба",
+ "strike.skyverdict.hydrogen": "Водородная бомба",
+ "strike.skyverdict.neutron": "Нейтронная бомба"
+}

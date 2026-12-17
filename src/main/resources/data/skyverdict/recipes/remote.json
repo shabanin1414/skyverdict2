@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["NRN", "NSN", "NEN"], "key": {"N": {"item": "minecraft:netherite_ingot"}, "R": {"item": "minecraft:redstone_block"}, "S": {"item": "minecraft:nether_star"}, "E": {"item": "minecraft:ender_eye"}}, "result": {"item": "skyverdict:remote"}}

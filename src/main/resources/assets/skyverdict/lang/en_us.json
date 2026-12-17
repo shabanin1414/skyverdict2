@@ -1,0 +1,14 @@
+{
+ "itemGroup.skyverdict": "Sky Verdict",
+ "item.skyverdict.remote": "Verdict Remote",
+ "msg.skyverdict.denied": "Creative mode or operator only",
+ "msg.skyverdict.no_target": "No target (up to 300 blocks)",
+ "tooltip.skyverdict.remote": "Right-click to strike, sneak to switch",
+ "strike.skyverdict.spear": "Spear of Light",
+ "strike.skyverdict.meteors": "Meteor Rain",
+ "strike.skyverdict.black_star": "Black Star",
+ "strike.skyverdict.comet": "Frost Comet",
+ "strike.skyverdict.atomic": "Atomic Bomb",
+ "strike.skyverdict.hydrogen": "Hydrogen Bomb",
+ "strike.skyverdict.neutron": "Neutron Bomb"
+}
