@@ -1,10 +1,12 @@
 package com.skyverdict.client;
 
 import com.skyverdict.Net;
+import com.skyverdict.Settings;
 import com.skyverdict.SkyVerdict;
 import com.skyverdict.Strike;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
@@ -20,7 +22,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = SkyVerdict.ID, value = Dist.CLIENT)
 public class Cutscene {
     public static final int TAKEOFF_END = 60;
-    public static final int SPACE_END = 190;
+    public static final int SPACE_END = 180;
     private static final int END = Strike.CUTSCENE + 70;
 
     static Strike strike;
@@ -33,8 +35,20 @@ public class Cutscene {
     public static void receive(Net.Msg msg) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
+        if (msg.kind() == 4) {
+            Effects.rain(msg.pos());
+            return;
+        }
+        if (msg.kind() == 3) {
+            Effects.hole(Strike.byIndex(msg.strike()), msg.pos());
+            return;
+        }
+        if (msg.kind() == 2) {
+            Effects.blast(Strike.byIndex(msg.strike()), msg.pos());
+            return;
+        }
         if (msg.kind() == 1) {
-            shake = 60;
+            if (Settings.SHAKE.get()) shake = 60;
             return;
         }
         stop();
@@ -50,6 +64,10 @@ public class Cutscene {
         move(start, target);
         mc.setCameraEntity(camera);
         mc.setScreen(new CutsceneScreen());
+    }
+
+    static Vec3 target() {
+        return camera == null ? null : target;
     }
 
     static void stop() {
@@ -92,8 +110,18 @@ public class Cutscene {
         age++;
         if (age < TAKEOFF_END) {
             double k = (double) age / TAKEOFF_END;
-            Vec3 pos = start.add(3 * (1 - k), 3 + 140 * k * k * k, 3 * (1 - k));
-            move(pos, start.add(0, 1, 0));
+            double swirl = k * Math.PI * 2;
+            double wide = 4 + 14 * Math.sin(k * Math.PI / 2);
+            Vec3 pos = start.add(Math.cos(swirl) * wide, 2.5 + 8 * k + 140 * k * k * k, Math.sin(swirl) * wide);
+            move(pos, start.add(0, 1 + 20 * k * k, 0));
+            for (int i = 0; i < 6; i++) { // два светящихся вихря и фейерверк
+                double p = age * 0.45 + i * Math.PI / 3;
+                double h = (age * 0.35 + i * 0.7) % 22;
+                mc.level.addParticle(i % 2 == 0 ? ParticleTypes.END_ROD : ParticleTypes.SOUL_FIRE_FLAME,
+                        start.x + Math.cos(p) * 2.5, start.y + h, start.z + Math.sin(p) * 2.5, 0, 0.25, 0);
+                mc.level.addParticle(ParticleTypes.FIREWORK, start.x, start.y + 0.2, start.z,
+                        Math.cos(p) * 0.4, 0.05, Math.sin(p) * 0.4);
+            }
         } else {
             double a = age * 0.012;
             double dist = Mth.clamp(strike.radius * 1.8, 45, 110);

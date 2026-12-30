@@ -1,6 +1,11 @@
 package com.skyverdict;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -26,27 +31,93 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = SkyVerdict.ID)
 public class StrikeManager {
     private static final List<Active> ACTIVE = new ArrayList<>();
     private static final int FLAGS = 2 | 16; // без обновления соседей - намного меньше лагов
 
-    private enum Shape { BOWL, SHAFT, SPHERE, FROST, BLAST_WAVE }
+    private enum Shape { BOWL, SHAFT, SPHERE, FROST, BLAST_WAVE, CUBE }
 
     public static void launch(ServerLevel level, ServerPlayer player, BlockPos target, Strike type) {
-        ACTIVE.add(new Active(level, target, type));
+        ACTIVE.add(new Active(level, target, type, player.getUUID()));
         Net.send(player, new Net.Msg(0, type.ordinal(), target));
+    }
+
+    private static final List<Marked> MARKED = new ArrayList<>();
+
+    /** Помечает моба, на которого смотрит игрок. */
+    public static void mark(ServerPlayer player) {
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof AnimalRemoteItem) || !SkyVerdict.ENABLED.get()) return;
+        if (player.getCooldowns().isOnCooldown(stack.getItem())) return;
+        if (!player.isCreative() && !player.hasPermissions(2)) {
+            player.displayClientMessage(Lang.t("msg.skyverdict.denied"), true);
+            return;
+        }
+        ServerLevel level = player.serverLevel();
+        Entity mob = aim(player);
+        if (mob == null) {
+            player.displayClientMessage(Lang.t("msg.skyverdict.no_animal"), true);
+            return;
+        }
+        Glow.add(mob);
+        level.playSound(null, mob.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 2f, 1.6f);
+        MARKED.add(new Marked(level, mob, RemoteItem.mode(stack), player.getUUID()));
+        player.getCooldowns().addCooldown(stack.getItem(), 100);
+    }
+
+    /** Моб, на которого смотрит игрок (сквозь стены не видит). */
+    static Entity aim(ServerPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        double reach = Math.sqrt(player.pick(100, 1f, false).getLocation().distanceToSqr(eye));
+        Vec3 way = player.getViewVector(1f).scale(reach);
+        EntityHitResult hit = ProjectileUtil.getEntityHitResult(player.level(), player, eye, eye.add(way),
+                player.getBoundingBox().expandTowards(way).inflate(1), en -> en instanceof Mob && en.isAlive());
+        return hit == null ? null : hit.getEntity();
+    }
+
+    private static class Marked {
+        final ServerLevel level;
+        final Entity mob;
+        final Strike type;
+        final UUID owner;
+        int age;
+
+        Marked(ServerLevel level, Entity mob, Strike type, UUID owner) {
+            this.owner = owner;
+            this.level = level;
+            this.mob = mob;
+            this.type = type;
+        }
+
+        boolean tick() {
+            age++;
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, mob.getX(), mob.getY() + mob.getBbHeight() / 2, mob.getZ(),
+                    8, mob.getBbWidth() / 2, mob.getBbHeight() / 2, mob.getBbWidth() / 2, 0.01);
+            if (age % 20 == 0 && age < 60)
+                level.playSound(null, mob.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 2f, 0.6f);
+            if (age < 60) return false;
+            Active blast = new Active(level, mob.blockPosition(), type, owner);
+            blast.age = Strike.CUTSCENE - 1; // взрыв сразу, без катсцены
+            ACTIVE.add(blast);
+            Glow.remove(mob);
+            return true;
+        }
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ServerTickEvent e) {
-        if (e.phase == TickEvent.Phase.END) ACTIVE.removeIf(Active::tick);
+        if (e.phase != TickEvent.Phase.END) return;
+        MARKED.removeIf(Marked::tick);
+        ACTIVE.removeIf(Active::tick);
     }
 
     @SubscribeEvent
     public static void stop(ServerStoppingEvent e) {
         ACTIVE.clear();
+        MARKED.clear();
     }
 
     /** Одна воронка, которая копается по кольцам от центра, понемногу каждый тик. */
@@ -56,6 +127,7 @@ public class StrikeManager {
         final Shape shape;
         final int r;
         final Iterator<int[]> columns;
+        int broken;
 
         Dig(ServerLevel level, BlockPos c, Shape shape, int r) {
             this.level = level;
@@ -65,7 +137,7 @@ public class StrikeManager {
             List<int[]> list = new ArrayList<>();
             for (int x = -r; x <= r; x++)
                 for (int z = -r; z <= r; z++)
-                    if (x * x + z * z <= r * r) list.add(new int[]{x, z});
+                    if (shape == Shape.CUBE || x * x + z * z <= r * r) list.add(new int[]{x, z});
             list.sort(Comparator.comparingInt(a -> a[0] * a[0] + a[1] * a[1]));
             columns = list.iterator();
         }
@@ -114,6 +186,9 @@ public class StrikeManager {
             } else if (shape == Shape.SPHERE) {
                 from = c.getY() + (int) (r * curve);
                 to = Math.max(floor, c.getY() - (int) (r * curve));
+            } else if (shape == Shape.CUBE) {
+                from = c.getY() + r;
+                to = Math.max(floor, c.getY() - r);
             } else { // BOWL
                 from = Math.min(top, c.getY() + r);
                 to = Math.max(floor, c.getY() - (int) (r * 0.45 * curve));
@@ -122,7 +197,10 @@ public class StrikeManager {
             for (int y = from; y >= to; y--) {
                 BlockState s = level.getBlockState(p.set(x, y, z));
                 used++;
-                if (!s.isAir() && s.getDestroySpeed(level, p) >= 0) level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                if (!s.isAir() && s.getDestroySpeed(level, p) >= 0) {
+                    level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                    broken++;
+                }
             }
             BlockState below = level.getBlockState(p.set(x, to - 1, z));
             if (!below.isAir() && below.getDestroySpeed(level, p) >= 0 && rnd.nextInt(3) == 0)
@@ -137,9 +215,11 @@ public class StrikeManager {
         final Strike type;
         final int radius;
         final List<Dig> digs = new ArrayList<>();
-        int age;
+        final UUID owner;
+        int age, kills, broken;
 
-        Active(ServerLevel level, BlockPos target, Strike type) {
+        Active(ServerLevel level, BlockPos target, Strike type, UUID owner) {
+            this.owner = owner;
             this.level = level;
             this.target = target;
             this.type = type;
@@ -161,21 +241,34 @@ public class StrikeManager {
             while (it.hasNext() && budget > 0) {
                 Dig d = it.next();
                 budget -= d.run(budget);
-                if (!d.columns.hasNext()) it.remove();
+                if (!d.columns.hasNext()) {
+                    broken += d.broken;
+                    it.remove();
+                }
             }
-            return t > 200 && digs.isEmpty();
+            int last = type.isHole() ? Math.max(200, type.pullTicks() + 20) : 200;
+            if (t <= last || !digs.isEmpty()) return false;
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner);
+            if (player != null) Rewards.award(player, kills, broken);
+            return true;
         }
 
         private void impact() {
             shake();
             sound(SoundEvents.GENERIC_EXPLODE, 0.5f);
             sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.6f);
+            if (type.isHole()) send(3, target);
+            else if (type != Strike.METEORS) blast(target);
             switch (type) {
                 case SPEAR -> {
                     digs.add(new Dig(level, target, Shape.SHAFT, radius));
                     damage(radius + 4, 1000);
                 }
-                case BLACK_STAR -> {} // сначала затягивает, см. effects
+                case BLACK_STAR, BLACK_HOLE, SINGULARITY, QUASAR -> {} // сначала затягивает, см. effects
+                case TESSERACT -> {
+                    digs.add(new Dig(level, target, Shape.CUBE, radius));
+                    damage(radius + 4, 1000);
+                }
                 case METEORS -> {}
                 case COMET -> {
                     digs.add(new Dig(level, target, Shape.BOWL, radius));
@@ -201,10 +294,15 @@ public class StrikeManager {
                 case METEORS -> {
                     if (t < 120 && t % 4 == 0) meteor();
                 }
-                case BLACK_STAR -> {
-                    if (t < 100) suck(t);
-                    if (t == 100) {
+                case TESSERACT -> {
+                    if (t < 80 && t % 4 == 0) cube();
+                }
+                case BLACK_STAR, BLACK_HOLE, SINGULARITY, QUASAR -> {
+                    int end = type.pullTicks();
+                    if (t < end) suck(t);
+                    if (t == end) {
                         shake();
+                        blast(target);
                         sound(SoundEvents.GENERIC_EXPLODE, 0.4f);
                         digs.add(new Dig(level, target, Shape.SPHERE, radius));
                         damage(radius + 10, 1000);
@@ -220,6 +318,17 @@ public class StrikeManager {
             }
         }
 
+        /** Светящиеся рёбра вырезаемого куба. */
+        private void cube() {
+            for (int i = -radius; i <= radius; i += 2)
+                for (int a = -1; a <= 1; a += 2)
+                    for (int b = -1; b <= 1; b += 2) {
+                        puff(ParticleTypes.END_ROD, i, a * radius, b * radius, 1, 0, 0);
+                        puff(ParticleTypes.END_ROD, a * radius, i, b * radius, 1, 0, 0);
+                        puff(ParticleTypes.END_ROD, a * radius, b * radius, i, 1, 0, 0);
+                    }
+        }
+
         private void meteor() {
             RandomSource rnd = level.random;
             int dx = rnd.nextInt(radius * 2 + 1) - radius;
@@ -229,12 +338,13 @@ public class StrikeManager {
                 puff(ParticleTypes.FLAME, hit.getX() - target.getX() + i, hit.getY() - target.getY() + i * 2,
                         hit.getZ() - target.getZ(), 4, 0.6, 0.02);
             int size = 4 + rnd.nextInt(5);
+            blast(hit);
             digs.add(new Dig(level, hit, Shape.BOWL, size));
             digs.add(new Dig(level, hit, Shape.BLAST_WAVE, size + 4));
             level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, hit.getX(), hit.getY() + 2, hit.getZ(), 1, 0, 0, 0, 0);
             level.playSound(null, hit, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 6f, 0.8f);
             for (LivingEntity l : level.getEntitiesOfClass(LivingEntity.class, new AABB(hit).inflate(size + 2)))
-                l.hurt(level.damageSources().explosion(null, null), 30);
+                hurt(l, 30);
         }
 
         private void suck(int t) {
@@ -285,7 +395,7 @@ public class StrikeManager {
         private void puff(ParticleOptions type, double dx, double dy, double dz, int count, double spread, double speed) {
             for (ServerPlayer p : level.players())
                 level.sendParticles(p, type, true, target.getX() + dx, target.getY() + dy, target.getZ() + dz,
-                        count, spread, spread, spread, speed);
+                        Math.max(1, count * SkyVerdict.PARTICLES.get() / 100), spread, spread, spread, speed);
         }
 
         private void sound(SoundEvent s, float pitch) {
@@ -297,9 +407,25 @@ public class StrikeManager {
                 if (p.blockPosition().closerThan(target, 500)) Net.send(p, new Net.Msg(1, type.ordinal(), target));
         }
 
+        /** Сообщает клиентам точку взрыва (эффекты и физика рисуются у них). */
+        private void blast(BlockPos at) {
+            send(2, at);
+        }
+
+        private void send(int kind, BlockPos at) {
+            for (ServerPlayer p : level.players())
+                if (p.blockPosition().closerThan(at, 500)) Net.send(p, new Net.Msg(kind, type.ordinal(), at));
+        }
+
+        private void hurt(LivingEntity l, float amount) {
+            boolean alive = l.isAlive();
+            l.hurt(level.damageSources().explosion(null, null), amount);
+            if (alive && !l.isAlive() && !(l instanceof ServerPlayer)) kills++;
+        }
+
         private void damage(int r, float amount) {
             for (LivingEntity l : level.getEntitiesOfClass(LivingEntity.class, new AABB(target).inflate(r)))
-                l.hurt(level.damageSources().explosion(null, null), amount);
+                hurt(l, amount);
         }
     }
 }

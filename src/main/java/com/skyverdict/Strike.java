@@ -8,7 +8,11 @@ public enum Strike {
     COMET("comet", 20, 0x99EEFF),
     ATOMIC("atomic", 32, 0xFFCC33),
     HYDROGEN("hydrogen", 55, 0xFF4433),
-    NEUTRON("neutron", 70, 0x55FF88);
+    NEUTRON("neutron", 70, 0x55FF88),
+    TESSERACT("tesseract", 20, 0x55DDFF),
+    BLACK_HOLE("black_hole", 40, 0xFF66CC),
+    SINGULARITY("singularity", 18, 0x3366FF),
+    QUASAR("quasar", 48, 0x55FFEE);
 
     /** Длина катсцены в тиках (20 тиков = 1 секунда). */
     public static final int CUTSCENE = 220;
@@ -21,6 +25,24 @@ public enum Strike {
         this.id = id;
         this.radius = radius;
         this.color = color;
+    }
+
+    public boolean isBomb() {
+        return this == ATOMIC || this == HYDROGEN || this == NEUTRON;
+    }
+
+    public boolean isHole() {
+        return this == BLACK_STAR || this == BLACK_HOLE || this == SINGULARITY || this == QUASAR;
+    }
+
+    /** Сколько тиков дыра затягивает всё перед взрывом. */
+    public int pullTicks() {
+        return switch (this) {
+            case SINGULARITY -> 60;
+            case BLACK_HOLE -> 180;
+            case QUASAR -> 240;
+            default -> 100;
+        };
     }
 
     public static Strike byIndex(int i) {

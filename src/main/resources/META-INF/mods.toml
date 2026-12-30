@@ -3,8 +3,9 @@ loaderVersion="[47,)"
 license="All Rights Reserved"
 [[mods]]
 modId="skyverdict"
-version="1.0.0"
+version="8.0.0"
 displayName="Небесный приговор"
+authors="ragekot"
 description="Пульт орбитальных ударов с катсценами."
 [[dependencies.skyverdict]]
 modId="forge"
