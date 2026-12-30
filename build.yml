@@ -21,9 +21,12 @@ jobs:
         with:
           gradle-version: '8.8'
       - name: Build mod
-        run: gradle --no-daemon build
+        run: gradle --no-daemon build --stacktrace
+      - name: Check jar
+        run: unzip -l build/libs/*.jar | grep 'com/skyverdict/SkyVerdict.class'
       - name: Upload built mod
         uses: actions/upload-artifact@v4
         with:
-          name: skyverdict-forge-1.20.1
+          name: skyverdict-forge-1.20.1-8.0.0
           path: build/libs/*.jar
+          if-no-files-found: error
