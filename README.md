@@ -1,23 +1,19 @@
-# Небесный приговор (Forge 1.20.1)
+# SkyVerdict — Minecraft Forge 1.20.1
 
-ВАЖНО: проект ещё ни разу не компилировался и не запускался в игре.
+## Build locally
 
-## Сборка через GitHub (ничего не нужно ставить)
-1. Создайте репозиторий на github.com.
-2. Загрузите в него всё содержимое этой папки, включая скрытую папку `.github`.
-3. Вкладка Actions -> build -> дождитесь зелёной галочки.
-4. Скачайте артефакт `skyverdict-jar`, внутри будет .jar.
+Requirements: JDK 17 and Gradle 8.8.
 
-## Сборка на компьютере
-Нужны JDK 17 и Gradle 8.8. В папке проекта: `gradle build`. Jar появится в `build/libs`.
+Windows (PowerShell or CMD), from this project folder:
 
-## Установка
-Положите jar в папку `mods` при установленном Forge 47.x для 1.20.1.
+```powershell
+gradle --no-daemon build
+```
 
-## Игра
-Пульт во вкладке творческого режима "Небесный приговор".
-Shift+ПКМ - выбор оружия, ПКМ - удар, ESC - пропустить катсцену.
-Настройки: config/skyverdict-common.toml (радиус, скорость разрушения).
+The mod JAR will be in `build/libs/`.
 
-Мод необратимо разрушает мир. Сначала проверьте на новом мире.
-В катсценах есть яркие вспышки.
+## Build on GitHub
+
+Upload the project files to a GitHub repository. The workflow at `.github/workflows/build.yml` automatically builds the mod on pushes and pull requests. Open the repository's **Actions** tab, select the latest successful workflow run, and download the artifact named `skyverdict-forge-1.20.1`.
+
+Minecraft target: 1.20.1, Forge 47.3.0, Java 17.
