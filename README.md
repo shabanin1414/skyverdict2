@@ -1,6 +1,6 @@
 # SkyVerdict — Minecraft Forge 1.20.1
 
-Версия мода: **8.0.0**
+Версия мода: **10.0.0**
 
 ## Сборка на GitHub
 
@@ -8,7 +8,7 @@ Workflow `.github/workflows/build.yml` собирает мод прямо из �
 
 1. Открой вкладку **Actions**.
 2. Выбери последний успешный запуск **Build Minecraft Forge mod**.
-3. Скачай артефакт **skyverdict-forge-1.20.1-8.0.0** — внутри `skyverdict-forge-1.20.1-8.0.0.jar`.
+3. Скачай артефакт **skyverdict-forge-1.20.1-10.0.0** — внутри `skyverdict-forge-1.20.1-10.0.0.jar`.
 
 ## Локальная сборка
 
